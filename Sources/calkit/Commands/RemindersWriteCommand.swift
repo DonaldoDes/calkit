@@ -73,9 +73,9 @@ enum RemindersWriteCommand {
                 url: parsed.url
             )
 
-            // If URL provided, also set via Shortcuts (new Reminders URL field, CloudKit)
+            // If URL provided, also set via ReminderURLService (new Reminders URL field, CloudKit)
             if let url = parsed.url {
-                ShortcutsService.setReminderURL(title: reminder.title, url: url)
+                ReminderURLService.setReminderURL(title: reminder.title, url: url)
             }
 
             if parsed.useJSON {
@@ -346,8 +346,9 @@ enum RemindersWriteCommand {
                   --help, -h    Afficher cette aide
 
                 Note:
-                  Utilise le raccourci Shortcuts "calkit-set-url" pour écrire le champ URL
-                  CloudKit (iOS 16+) inaccessible via EventKit.
+                  Utilise le raccourci Shortcuts "calkit-set-url" si installe,
+                  sinon fallback via osascript (Accessibility requise).
+                  Le champ URL CloudKit (iOS 16+) n'est pas accessible via EventKit.
 
                 Exemples:
                   calkit reminders set-url "Review PR" https://github.com/org/repo/pull/42
@@ -370,8 +371,8 @@ enum RemindersWriteCommand {
             exit(1)
         }
 
-        // Call Shortcuts
-        ShortcutsService.setReminderURL(title: parsed.title, url: parsed.url)
+        // Set URL via ReminderURLService (Shortcuts or osascript fallback)
+        ReminderURLService.setReminderURL(title: parsed.title, url: parsed.url)
         print("URL mise à jour pour '\(parsed.title)'")
         exit(0)
     }

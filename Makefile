@@ -18,7 +18,7 @@ build: $(SOURCES)
 		-O
 
 clean:
-	rm -f $(BINARY) calkit-tests calkit-search-tests calkit-create-tests calkit-update-tests calkit-delete-tests calkit-reminder-formatter-tests calkit-create-reminder-tests calkit-reminder-cmd-tests calkit-alarm-recurrence-tests calkit-create-list-tests calkit-source-selection-tests calkit-seturl-tests
+	rm -f $(BINARY) calkit-tests calkit-search-tests calkit-create-tests calkit-update-tests calkit-delete-tests calkit-reminder-formatter-tests calkit-create-reminder-tests calkit-reminder-cmd-tests calkit-alarm-recurrence-tests calkit-create-list-tests calkit-source-selection-tests calkit-seturl-tests calkit-reminder-url-tests
 
 install: build
 	cp $(BINARY) $(INSTALL_PATH)
@@ -137,6 +137,15 @@ test-unit:
 		$(TEST_FW) \
 		Tests/unit/SetURLCommandTests.swift \
 		-o ./calkit-seturl-tests && ./calkit-seturl-tests
+	swiftc \
+		-framework EventKit \
+		-framework Foundation \
+		Sources/calkit/Models/*.swift \
+		Sources/calkit/Output/*.swift \
+		Sources/calkit/Services/*.swift \
+		$(TEST_FW) \
+		Tests/unit/ReminderURLServiceTests.swift \
+		-o ./calkit-reminder-url-tests && ./calkit-reminder-url-tests
 
 test-smoke: build
 	bash Tests/smoke.sh
