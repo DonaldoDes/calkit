@@ -231,6 +231,7 @@ Before any release, verify these commands produce correct output:
 - [ ] `calkit reminders create "Test task" --list Reminders` -- creates reminder
 - [ ] `calkit reminders complete <id>` -- completes the reminder
 - [ ] `calkit reminders delete <id>` -- deletes the reminder
+- [ ] `calkit events today --json` -- output includes `attendees` (array, possibly empty) and `organizer` (object or null) for each event (ADR-002)
 - [ ] Invalid command produces helpful error message and exit code 1
 - [ ] Running without Calendar permission produces clear message and exit code 2
 

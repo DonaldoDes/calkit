@@ -206,7 +206,9 @@ enum EventsReadCommand {
                     notes: result.event.notes,
                     isAllDay: result.event.isAllDay,
                     url: result.event.url,
-                    matchedOn: result.matchedOn
+                    matchedOn: result.matchedOn,
+                    organizer: result.event.organizer,
+                    attendees: result.event.attendees
                 )
             }
             print(JSONFormatter.format(jsonResults))

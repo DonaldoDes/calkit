@@ -142,7 +142,9 @@ class EventKitService {
                 location: ev.location ?? "",
                 notes: ev.notes ?? "",
                 isAllDay: ev.isAllDay,
-                url: ev.url?.absoluteString ?? ""
+                url: ev.url?.absoluteString ?? "",
+                organizer: ev.organizer.map { ParticipantModel.organizer(from: $0) },
+                attendees: (ev.attendees ?? []).map { ParticipantModel.attendee(from: $0) }
             )
         }
     }
@@ -218,7 +220,9 @@ class EventKitService {
             location: event.location ?? "",
             notes: event.notes ?? "",
             isAllDay: event.isAllDay,
-            url: event.url?.absoluteString ?? ""
+            url: event.url?.absoluteString ?? "",
+            organizer: event.organizer.map { ParticipantModel.organizer(from: $0) },
+            attendees: (event.attendees ?? []).map { ParticipantModel.attendee(from: $0) }
         )
     }
 
@@ -258,7 +262,9 @@ class EventKitService {
             location: ekEvent.location ?? "",
             notes: ekEvent.notes ?? "",
             isAllDay: ekEvent.isAllDay,
-            url: ekEvent.url?.absoluteString ?? ""
+            url: ekEvent.url?.absoluteString ?? "",
+            organizer: ekEvent.organizer.map { ParticipantModel.organizer(from: $0) },
+            attendees: (ekEvent.attendees ?? []).map { ParticipantModel.attendee(from: $0) }
         )
     }
 
