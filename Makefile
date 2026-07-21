@@ -3,7 +3,7 @@ SOURCES = $(shell find Sources -name '*.swift')
 INSTALL_PATH = /usr/local/bin/$(BINARY)
 TEST_FW = Tests/unit/TestFramework.swift
 
-.PHONY: build clean install test test-unit test-smoke test-integration
+.PHONY: build clean install sign test test-unit test-smoke test-integration
 
 build: $(SOURCES) Sources/calkit/Info.plist
 	swiftc -o $(BINARY) \
@@ -21,7 +21,18 @@ build: $(SOURCES) Sources/calkit/Info.plist
 clean:
 	rm -f $(BINARY) calkit-tests calkit-search-tests calkit-create-tests calkit-update-tests calkit-delete-tests calkit-reminder-formatter-tests calkit-create-reminder-tests calkit-reminder-cmd-tests calkit-alarm-recurrence-tests calkit-create-list-tests calkit-source-selection-tests calkit-seturl-tests calkit-reminder-url-tests calkit-participant-tests
 
-install: build
+# Signs $(BINARY) in place with a stable (non-adhoc) code signing identity.
+# Resolved via scripts/setup-codesign-cert.sh (Apple Development identity if
+# present, else a local self-signed "calkit-codesign" cert). Adhoc/unstable
+# signatures let macOS mis-attribute TCC (Calendar/Reminders) grants to the
+# parent process instead of calkit -- see constitution.md Build section.
+sign: build
+	@IDENTITY=$$(scripts/setup-codesign-cert.sh) || exit 1; \
+	echo "Signing $(BINARY) with identity: $$IDENTITY"; \
+	codesign -s "$$IDENTITY" --force --options runtime $(BINARY) || \
+	codesign -s "$$IDENTITY" --force $(BINARY)
+
+install: sign
 	cp $(BINARY) $(INSTALL_PATH)
 
 XCODE_PATH = $(shell xcode-select -p)
@@ -160,7 +171,7 @@ test-unit:
 test-smoke: build
 	bash Tests/smoke.sh
 
-test-integration: build
+test-integration: sign
 	bash Tests/integration/calendars_list.sh
 	bash Tests/integration/events_today.sh
 	bash Tests/integration/events_search.sh
@@ -171,5 +182,6 @@ test-integration: build
 	bash Tests/integration/reminders_list.sh
 	bash Tests/integration/reminders_crud.sh
 	bash Tests/integration/binary_info_plist.sh
+	bash Tests/integration/binary_codesign.sh
 
 test: test-unit test-smoke test-integration
