@@ -195,8 +195,8 @@ TCC reads the embedded `__TEXT,__info_plist` section independently of it.
 Verify with `otool -s __TEXT __info_plist calkit` (section must be non-empty)
 or `strings calkit | grep NSCalendarsUsageDescription`.
 
-`Info.plist` declares **both** the legacy and the modern usage-description
-keys for each domain:
+`Info.plist` declares **three** usage-description keys per domain --
+legacy, full-access, and write-only:
 
 - `NSCalendarsUsageDescription` / `NSRemindersUsageDescription` -- read by
   older EventKit authorization APIs.
@@ -210,9 +210,18 @@ keys for each domain:
   via system log inspection: the Calendar request from `calkit` never
   generated a `tccd` IPC entry at all (synchronous in-process refusal),
   while Reminders (whose full-access key was already present from the first
-  fix) did reach `tccd` and worked. All four keys are kept together: cheap,
-  and covers any OS version difference between this machine and others
-  `calkit` might run on.
+  fix) did reach `tccd` and worked.
+- `NSCalendarsWriteOnlyAccessUsageDescription` /
+  `NSRemindersWriteOnlyAccessUsageDescription` -- a third key macOS
+  14+/iOS 17+ added alongside the two above. `calkit` only ever requests
+  full access, never write-only, so this key is not expected to be strictly
+  required by the APIs actually called -- but it was added after a
+  developer-forum report describing the exact same silent-failure symptom
+  (`requestFullAccessToEvents` returning `granted:false` with no `tccd`
+  contact) that was resolved by adding it. Kept for parity across both
+  domains: cheap, and covers any OS version/entitlement-evaluation
+  difference between this machine and others `calkit` might run on. All six
+  keys are kept together.
 
 ### Code signing (stable identity, not adhoc)
 
