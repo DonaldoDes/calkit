@@ -257,29 +257,98 @@ Program membership. `make sign` (a prerequisite of `install` and
    interactive confirmation dialog (password prompt) regardless of how it's
    invoked, so scripting around it would just trigger the same GUI prompt.
 
-Then: `codesign -s "<identity>" --force --options runtime calkit` (falls
-back to signing without `--options runtime` if the hardened runtime option
-is rejected for a bare non-bundle executable).
+`make sign` signs the **app bundle** (`calkit.app`, see next section), not
+the bare `./calkit` binary -- `codesign -s "<identity>" --force --options
+runtime --deep calkit.app` (falls back to signing without `--options
+runtime` if the hardened runtime option is rejected).
 
 **This setup is per-machine** (the resolved identity/certificate lives in
 the local keychain, not in this repo) -- re-run `make sign` (or
 `scripts/setup-codesign-cert.sh` standalone to check what it resolves to)
 on every machine that builds `calkit`.
 
-Verify: `codesign -dvvv calkit` must show `Signature=` naming a real
-authority (not `adhoc`) and a `TeamIdentifier=` other than `not set`.
+Verify: `codesign -dvvv /Applications/calkit.app` must show `Signature=`
+naming a real authority (not `adhoc`) and a `TeamIdentifier=` other than
+`not set`.
+
+### App bundle & LaunchServices registration (BUG-002)
+
+Code signing plus an embedded `Info.plist` are still **not sufficient**
+for Calendar. Fourth fix attempt, superseding the previous three (Mach-O
+`__TEXT,__info_plist` embedding alone, then + full-access keys, then +
+write-only keys -- all insufficient, tracked in BUG-002):
+
+`tccutil reset Calendar app.sowell.calkit` failed with `No such bundle
+identifier "app.sowell.calkit"` even after all three prior fixes -- proof
+that **LaunchServices never had a registration for `calkit`** at all,
+regardless of what its `CFBundleIdentifier` said internally. A bare
+`swiftc` executable with a Mach-O-embedded `Info.plist` section is not,
+and cannot become, a LaunchServices-registered app identity: LaunchServices
+indexes **real app bundles** (`Contents/Info.plist` on disk, discovered by
+directory structure), not arbitrary Mach-O sections inside an executable.
+The strict `kTCCServiceCalendar` path (`requestFullAccessToEvents`,
+macOS 14+) requires that LaunchServices registration; the more tolerant
+Reminders authorization path apparently does not, which is why Reminders
+kept working through all three prior attempts while Calendar never did.
+
+The fix: package `calkit` as a real bundle,
+
+```
+calkit.app/
+  Contents/
+    Info.plist          # same content as Sources/calkit/Info.plist
+    MacOS/
+      calkit             # the compiled binary, unchanged
+```
+
+and register it explicitly with LaunchServices via `lsregister -f`
+(forces immediate indexing instead of waiting for the periodic background
+scan). `make bundle` assembles the structure, `make sign` signs the whole
+bundle (`--deep`), `make register` runs `lsregister -f`, and `make
+install` does all of that plus repoints the CLI symlink -- one command,
+same usage as before (`calkit <command>` keeps working unchanged, argv[0]
+included, because the file the shell actually executes is still named
+`calkit`, just relocated under `Contents/MacOS/`).
+
+The embedded `-sectcreate __TEXT __info_plist` linker flag from `make
+build` is kept on the bare binary too (harmless, and still exercised by
+`Tests/integration/binary_info_plist.sh`) -- but it is **not** what fixes
+Calendar. `Contents/Info.plist` inside a real bundle, discovered by
+LaunchServices, is.
+
+`APP_INSTALL_DIR` (Makefile variable, default `/Applications`) controls
+where the bundle is installed; override it (e.g. `make install
+APP_INSTALL_DIR=$$HOME/Applications`) on a machine where `/Applications`
+isn't writable without admin rights.
+
+Verify LaunchServices actually has the registration (not just that
+`lsregister -f` exited 0):
+
+```bash
+/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister -dump \
+  | grep -A5 app.sowell.calkit
+mdfind "kMDItemCFBundleIdentifier == 'app.sowell.calkit'"
+tccutil reset Calendar app.sowell.calkit   # must now succeed (no longer
+                                            # "No such bundle identifier")
+```
 
 ### Clean
 
 ```bash
 rm -f calkit
+rm -rf $(APP_INSTALL_DIR)/calkit.app   # default: /Applications/calkit.app
 ```
 
-### Install (local)
+### Install
 
 ```bash
-cp calkit /usr/local/bin/calkit
+make install
 ```
+
+Runs `build` -> `bundle` -> `sign` -> `register`, then symlinks
+`~/.local/bin/calkit` to `Contents/MacOS/calkit` inside the installed
+bundle -- `calkit <command>` keeps working exactly as before from any
+terminal.
 
 ### Verify
 
