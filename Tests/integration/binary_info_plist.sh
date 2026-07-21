@@ -45,5 +45,24 @@ else
   echo "✗ NSRemindersUsageDescription missing from embedded Info.plist"; exit 1
 fi
 
+# Test 5: binary contains NSCalendarsFullAccessUsageDescription
+# (fix/calendar-tcc-real-signing)
+# Root cause: macOS 14+ checks this key -- not the legacy
+# NSCalendarsUsageDescription -- when the caller uses
+# requestFullAccessToEvents(). Without it, the Calendar request never
+# reaches tccd (synchronous refusal in-process, no popup, no TCC log entry).
+if strings "$BINARY" | grep -q "NSCalendarsFullAccessUsageDescription"; then
+  echo "✓ NSCalendarsFullAccessUsageDescription present in embedded Info.plist"
+else
+  echo "✗ NSCalendarsFullAccessUsageDescription missing from embedded Info.plist"; exit 1
+fi
+
+# Test 6: binary contains NSRemindersFullAccessUsageDescription
+if strings "$BINARY" | grep -q "NSRemindersFullAccessUsageDescription"; then
+  echo "✓ NSRemindersFullAccessUsageDescription present in embedded Info.plist"
+else
+  echo "✗ NSRemindersFullAccessUsageDescription missing from embedded Info.plist"; exit 1
+fi
+
 echo ""
 echo "=== All binary Info.plist tests passed ==="

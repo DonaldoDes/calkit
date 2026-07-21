@@ -17,8 +17,14 @@ Swift CLI for macOS using EventKit to read and write calendars and reminders. Ag
 git clone https://github.com/DonaldoDes/calkit
 cd calkit
 make build
-make install   # copies to /usr/local/bin
+make install   # signs the binary, then copies to /usr/local/bin
 ```
+
+`make install` signs `calkit` with a stable (non-adhoc) code signing
+identity first -- required for macOS to correctly attribute the
+Calendar/Reminders permission prompt to `calkit` itself. See
+`constitution.md` § Code signing for details; first run on a new machine
+may print setup instructions if no usable identity is found yet.
 
 On first launch, macOS will prompt for Calendars access. Allow it.
 

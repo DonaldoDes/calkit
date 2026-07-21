@@ -185,16 +185,80 @@ swiftc -o calkit \
 `calkit` is a bare `swiftc`-built executable, not an app bundle -- it has no
 `Info.plist` by default. macOS TCC refuses Calendar/Reminders authorization
 requests (`EKEventStore.requestFullAccessToEvents`) from an executable with no
-`NSCalendarsUsageDescription`/`NSRemindersUsageDescription` declared: the
-request returns `granted:false` instantly, with no system popup, and
-`authorizationStatus` never leaves `.notDetermined`. The `-sectcreate
-__TEXT __info_plist` linker flag embeds `Sources/calkit/Info.plist` (declaring
-both usage-description keys) directly into the Mach-O binary so TCC can read
-it. This does not make `codesign -d` report `Info.plist=bound` -- that field
+usage-description keys declared: the request returns `granted:false` instantly,
+with no system popup, and `authorizationStatus` never leaves `.notDetermined`.
+The `-sectcreate __TEXT __info_plist` linker flag embeds
+`Sources/calkit/Info.plist` directly into the Mach-O binary so TCC can read it.
+This does not make `codesign -d` report `Info.plist=bound` -- that field
 tracks code-signature resource sealing for app bundles, a separate mechanism;
 TCC reads the embedded `__TEXT,__info_plist` section independently of it.
 Verify with `otool -s __TEXT __info_plist calkit` (section must be non-empty)
 or `strings calkit | grep NSCalendarsUsageDescription`.
+
+`Info.plist` declares **both** the legacy and the modern usage-description
+keys for each domain:
+
+- `NSCalendarsUsageDescription` / `NSRemindersUsageDescription` -- read by
+  older EventKit authorization APIs.
+- `NSCalendarsFullAccessUsageDescription` /
+  `NSRemindersFullAccessUsageDescription` -- read by macOS 14+ when the
+  caller uses `requestFullAccessToEvents`/`requestFullAccessToReminders`
+  (the APIs `EventKitService.swift` actually calls). Missing these two keys
+  reproduces the exact "Calendar request never even reaches tccd" symptom
+  publicly documented for other TCC-affected CLIs/desktop apps on macOS 14+
+  (e.g. anthropics/claude-code#63032, openai/codex#21228) -- confirmed here
+  via system log inspection: the Calendar request from `calkit` never
+  generated a `tccd` IPC entry at all (synchronous in-process refusal),
+  while Reminders (whose full-access key was already present from the first
+  fix) did reach `tccd` and worked. All four keys are kept together: cheap,
+  and covers any OS version difference between this machine and others
+  `calkit` might run on.
+
+### Code signing (stable identity, not adhoc)
+
+An embedded `Info.plist` is necessary but **not sufficient** for Calendar.
+`calkit` built with plain `swiftc` gets an **adhoc** signature
+(`codesign -d` shows `Signature=adhoc`, `TeamIdentifier=not set`) -- an
+identity with no stable Team Identifier. Without a stable identity, macOS'
+TCC attribution can fall back to the **parent process** that launched
+`calkit` (e.g. the terminal app) instead of binding the grant to `calkit`
+itself, which makes `calkit`'s own `Info.plist` declaration irrelevant to
+what TCC actually evaluates. Reminders happened to keep working through the
+first fix because its legacy authorization path is more lenient about this;
+Calendar's `requestFullAccessToEvents` is not.
+
+The fix: sign `calkit` with **any real (non-adhoc) code signing identity**
+that has a Team Identifier -- it does not need to be an Apple Developer
+Program membership. `make sign` (a prerequisite of `install` and
+`test-integration`) resolves an identity via
+`scripts/setup-codesign-cert.sh`, which prefers, in order:
+
+1. `CALKIT_CODESIGN_IDENTITY` env var, if set (explicit override).
+2. A local self-signed `calkit-codesign` certificate, if one was already
+   created on this machine by a previous run of this script.
+3. Any `Apple Development: ...` identity already present in the keychain
+   (created once via Xcode > Settings > Accounts > Manage Certificates,
+   free with any Apple ID, no paid Program needed). This is preferred over
+   minting a new self-signed cert when available: it needs no manual trust
+   step and is what this machine already had at the time of this fix.
+4. If neither exists, the script prints step-by-step instructions to create
+   a local self-signed "Code Signing" certificate via Keychain Access'
+   Certificate Assistant. That step is **not** scripted headlessly on
+   purpose: trusting a new self-signed cert for code signing requires an
+   interactive confirmation dialog (password prompt) regardless of how it's
+   invoked, so scripting around it would just trigger the same GUI prompt.
+
+Then: `codesign -s "<identity>" --force --options runtime calkit` (falls
+back to signing without `--options runtime` if the hardened runtime option
+is rejected for a bare non-bundle executable).
+
+**This setup is per-machine** (the resolved identity/certificate lives in
+the local keychain, not in this repo) -- re-run `make sign` (or
+`scripts/setup-codesign-cert.sh` standalone to check what it resolves to)
+on every machine that builds `calkit`.
+
+Verify: `codesign -dvvv calkit` must show `Signature=` naming a real
+authority (not `adhoc`) and a `TeamIdentifier=` other than `not set`.
 
 ### Clean
 
