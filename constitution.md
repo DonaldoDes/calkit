@@ -178,8 +178,23 @@ swiftc -o calkit \
   Sources/calkit/Output/*.swift \
   -framework EventKit \
   -framework Foundation \
-  -O
+  -O \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Sources/calkit/Info.plist
 ```
+
+`calkit` is a bare `swiftc`-built executable, not an app bundle -- it has no
+`Info.plist` by default. macOS TCC refuses Calendar/Reminders authorization
+requests (`EKEventStore.requestFullAccessToEvents`) from an executable with no
+`NSCalendarsUsageDescription`/`NSRemindersUsageDescription` declared: the
+request returns `granted:false` instantly, with no system popup, and
+`authorizationStatus` never leaves `.notDetermined`. The `-sectcreate
+__TEXT __info_plist` linker flag embeds `Sources/calkit/Info.plist` (declaring
+both usage-description keys) directly into the Mach-O binary so TCC can read
+it. This does not make `codesign -d` report `Info.plist=bound` -- that field
+tracks code-signature resource sealing for app bundles, a separate mechanism;
+TCC reads the embedded `__TEXT,__info_plist` section independently of it.
+Verify with `otool -s __TEXT __info_plist calkit` (section must be non-empty)
+or `strings calkit | grep NSCalendarsUsageDescription`.
 
 ### Clean
 
