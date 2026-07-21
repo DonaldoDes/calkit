@@ -18,5 +18,9 @@
 	<string>calkit needs full access to your calendars to list, search, create, update and delete events.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>calkit needs full access to your reminders to list, search, create, update and delete reminders.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>calkit needs write access to your calendars to create, update and delete events.</string>
+	<key>NSRemindersWriteOnlyAccessUsageDescription</key>
+	<string>calkit needs write access to your reminders to create, update and delete reminders.</string>
 </dict>
 </plist>

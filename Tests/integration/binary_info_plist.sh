@@ -64,5 +64,28 @@ else
   echo "✗ NSRemindersFullAccessUsageDescription missing from embedded Info.plist"; exit 1
 fi
 
+# Test 7: binary contains NSCalendarsWriteOnlyAccessUsageDescription
+# (fix/calendar-writeonly-key)
+# Root cause candidate: macOS 14+/iOS 17+ added a third Calendar usage key,
+# NSCalendarsWriteOnlyAccessUsageDescription, alongside the legacy and
+# full-access keys. A developer-forum report of the exact same symptom here
+# (requestFullAccessToEvents failing silently, no tccd contact) was resolved
+# by adding this key. Added for parity even though `calkit` only requests
+# full access, not write-only.
+if strings "$BINARY" | grep -q "NSCalendarsWriteOnlyAccessUsageDescription"; then
+  echo "✓ NSCalendarsWriteOnlyAccessUsageDescription present in embedded Info.plist"
+else
+  echo "✗ NSCalendarsWriteOnlyAccessUsageDescription missing from embedded Info.plist"; exit 1
+fi
+
+# Test 8: binary contains NSRemindersWriteOnlyAccessUsageDescription
+# (added for consistency across both domains; Reminders already works
+# without it but keeping the three-key set symmetric costs nothing)
+if strings "$BINARY" | grep -q "NSRemindersWriteOnlyAccessUsageDescription"; then
+  echo "✓ NSRemindersWriteOnlyAccessUsageDescription present in embedded Info.plist"
+else
+  echo "✗ NSRemindersWriteOnlyAccessUsageDescription missing from embedded Info.plist"; exit 1
+fi
+
 echo ""
 echo "=== All binary Info.plist tests passed ==="
