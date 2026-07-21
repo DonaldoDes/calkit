@@ -5,7 +5,7 @@ TEST_FW = Tests/unit/TestFramework.swift
 
 .PHONY: build clean install test test-unit test-smoke test-integration
 
-build: $(SOURCES)
+build: $(SOURCES) Sources/calkit/Info.plist
 	swiftc -o $(BINARY) \
 		Sources/calkit/main.swift \
 		Sources/calkit/CLI/*.swift \
@@ -15,7 +15,8 @@ build: $(SOURCES)
 		Sources/calkit/Output/*.swift \
 		-framework EventKit \
 		-framework Foundation \
-		-O
+		-O \
+		-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Sources/calkit/Info.plist
 
 clean:
 	rm -f $(BINARY) calkit-tests calkit-search-tests calkit-create-tests calkit-update-tests calkit-delete-tests calkit-reminder-formatter-tests calkit-create-reminder-tests calkit-reminder-cmd-tests calkit-alarm-recurrence-tests calkit-create-list-tests calkit-source-selection-tests calkit-seturl-tests calkit-reminder-url-tests calkit-participant-tests
@@ -169,5 +170,6 @@ test-integration: build
 	bash Tests/integration/reminders_lists.sh
 	bash Tests/integration/reminders_list.sh
 	bash Tests/integration/reminders_crud.sh
+	bash Tests/integration/binary_info_plist.sh
 
 test: test-unit test-smoke test-integration

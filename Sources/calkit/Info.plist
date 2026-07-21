@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>app.sowell.calkit</string>
+	<key>CFBundleName</key>
+	<string>calkit</string>
+	<key>CFBundleVersion</key>
+	<string>1.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>calkit needs access to your calendars to list, search, create, update and delete events.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>calkit needs access to your reminders to list, search, create, update and delete reminders.</string>
+</dict>
+</plist>
