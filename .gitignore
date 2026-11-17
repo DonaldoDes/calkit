@@ -3,3 +3,4 @@
 /calkit-tests
 .DS_Store
 calkit-test-check
+/.unit-bin/

@@ -32,7 +32,8 @@ build: $(SOURCES) Sources/calkit/Info.plist
 		-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Sources/calkit/Info.plist
 
 clean:
-	rm -f $(BINARY) calkit-tests calkit-search-tests calkit-create-tests calkit-update-tests calkit-delete-tests calkit-reminder-formatter-tests calkit-create-reminder-tests calkit-reminder-cmd-tests calkit-alarm-recurrence-tests calkit-create-list-tests calkit-source-selection-tests calkit-seturl-tests calkit-reminder-url-tests calkit-participant-tests
+	rm -f $(BINARY)
+	rm -rf .unit-bin
 
 # Assembles calkit.app/Contents/{Info.plist,MacOS/calkit} from the bare
 # swiftc binary. A real bundle structure -- not just an embedded Info.plist
@@ -79,133 +80,34 @@ PLATFORM_PATH = $(XCODE_PATH)/Platforms/MacOSX.platform/Developer
 XCTEST_FW = $(PLATFORM_PATH)/Library/Frameworks
 XCTEST_RPATH = $(PLATFORM_PATH)/Library/Frameworks
 
+# Unit suites: each file has its own @main, so each is compiled and run as a
+# separate binary. The 14 are independent, hence built in parallel (TOOL-958:
+# 45 s sequential -> see commit message for the measured parallel time).
+# Binaries go to .unit-bin/ (git-ignored); a failing suite fails the target.
+UNIT_SUITES = FormatterTests SearchFormatterTests CreateCommandTests \
+	UpdateCommandTests DeleteCommandTests ReminderFormatterTests \
+	CreateReminderCommandTests ReminderCommandTests ReminderAlarmRecurrenceTests \
+	CreateReminderListTests ReminderSourceSelectionTests SetURLCommandTests \
+	ReminderURLServiceTests ParticipantTests
+UNIT_TARGETS = $(addprefix unit-,$(UNIT_SUITES))
+UNIT_JOBS ?= 8
+
+.PHONY: $(UNIT_TARGETS)
+
 test-unit:
-	swiftc \
+	@$(MAKE) --no-print-directory -k -j$(UNIT_JOBS) $(UNIT_TARGETS)
+
+$(UNIT_TARGETS): unit-%:
+	@mkdir -p .unit-bin
+	@swiftc \
 		-framework EventKit \
 		-framework Foundation \
 		Sources/calkit/Models/*.swift \
 		Sources/calkit/Output/*.swift \
 		Sources/calkit/Services/*.swift \
 		$(TEST_FW) \
-		Tests/unit/FormatterTests.swift \
-		-o ./calkit-tests && ./calkit-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/SearchFormatterTests.swift \
-		-o ./calkit-search-tests && ./calkit-search-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/CreateCommandTests.swift \
-		-o ./calkit-create-tests && ./calkit-create-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/UpdateCommandTests.swift \
-		-o ./calkit-update-tests && ./calkit-update-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/DeleteCommandTests.swift \
-		-o ./calkit-delete-tests && ./calkit-delete-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/ReminderFormatterTests.swift \
-		-o ./calkit-reminder-formatter-tests && ./calkit-reminder-formatter-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/CreateReminderCommandTests.swift \
-		-o ./calkit-create-reminder-tests && ./calkit-create-reminder-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/ReminderCommandTests.swift \
-		-o ./calkit-reminder-cmd-tests && ./calkit-reminder-cmd-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/ReminderAlarmRecurrenceTests.swift \
-		-o ./calkit-alarm-recurrence-tests && ./calkit-alarm-recurrence-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/CreateReminderListTests.swift \
-		-o ./calkit-create-list-tests && ./calkit-create-list-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/ReminderSourceSelectionTests.swift \
-		-o ./calkit-source-selection-tests && ./calkit-source-selection-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/SetURLCommandTests.swift \
-		-o ./calkit-seturl-tests && ./calkit-seturl-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/ReminderURLServiceTests.swift \
-		-o ./calkit-reminder-url-tests && ./calkit-reminder-url-tests
-	swiftc \
-		-framework EventKit \
-		-framework Foundation \
-		Sources/calkit/Models/*.swift \
-		Sources/calkit/Output/*.swift \
-		Sources/calkit/Services/*.swift \
-		$(TEST_FW) \
-		Tests/unit/ParticipantTests.swift \
-		-o ./calkit-participant-tests && ./calkit-participant-tests
+		Tests/unit/$*.swift \
+		-o .unit-bin/$* && echo "== $*" && .unit-bin/$*
 
 test-smoke: build
 	bash Tests/smoke.sh
