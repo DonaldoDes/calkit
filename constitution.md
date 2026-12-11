@@ -146,10 +146,11 @@ Events and reminders are referenced by their EventKit `calendarItemIdentifier`. 
 | Code | Meaning |
 |------|---------|
 | 0 | Success |
-| 1 | General error (invalid arguments, unknown command) |
+| 1 | General error (invalid arguments, unknown command; for `events update`/`events delete`, any unknown option, refused before any calendar access) |
 | 2 | Permission denied (Calendar or Reminders access not granted) |
 | 3 | Not found (calendar, event, or reminder ID does not exist) |
 | 4 | EventKit operation failed (save/delete error from the store) |
+| 5 | Refused by `--isolated-only`: `events update`/`events delete` on a recurring event (series or detached occurrence); checked before any save or remove, nothing modified. Without `--isolated-only`, recurring events are handled as before. Also refused by `--personal-only` (`events update` only): an event with attendees, or whose organizer is present and is not the current user; checked before any save, nothing modified. Without `--personal-only`, such events are handled as before |
 
 ### 5.4 Async/sync pattern
 
@@ -259,8 +260,19 @@ Program membership. `make sign` (a prerequisite of `install` and
 
 `make sign` signs the **app bundle** (`calkit.app`, see next section), not
 the bare `./calkit` binary -- `codesign -s "<identity>" --force --options
-runtime --deep calkit.app` (falls back to signing without `--options
-runtime` if the hardened runtime option is rejected).
+runtime --entitlements Sources/calkit/calkit.entitlements --deep calkit.app`.
+A signing failure stops the target; it does not silently remove Hardened Runtime.
+
+Hardened Runtime resource access also needs the Calendar entitlement
+`com.apple.security.personal-information.calendars=true`; usage descriptions
+in Info.plist and a valid signature are not substitutes. This declaration is
+not a user permission grant: macOS still decides access and may ask the user.
+See [Apple: Hardened Runtime resource access](https://developer.apple.com/documentation/xcode/configuring-the-hardened-runtime).
+
+For Donaldo’s personal build, set `CALKIT_CODESIGN_IDENTITY` explicitly to an
+existing certificate of Personal Team YNE82284QL, after checking validity and
+revocation. Do not select the first Apple Development identity or create a
+new identity. The operator’s installation record holds the chosen fingerprint.
 
 **This setup is per-machine** (the resolved identity/certificate lives in
 the local keychain, not in this repo) -- re-run `make sign` (or

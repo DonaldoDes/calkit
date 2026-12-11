@@ -15,6 +15,9 @@ struct CKEvent: Codable {
     // Defaults preserve backward compatibility with existing call sites.
     let organizer: ParticipantModel?
     let attendees: [ParticipantModel]
+    // Additive field: true if the event is a series or a detached occurrence.
+    // update/delete refuse such events (occurrences not supported yet).
+    let recurrent: Bool
 
     init(
         id: String,
@@ -28,7 +31,8 @@ struct CKEvent: Codable {
         isAllDay: Bool,
         url: String,
         organizer: ParticipantModel? = nil,
-        attendees: [ParticipantModel] = []
+        attendees: [ParticipantModel] = [],
+        recurrent: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -42,11 +46,12 @@ struct CKEvent: Codable {
         self.url = url
         self.organizer = organizer
         self.attendees = attendees
+        self.recurrent = recurrent
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, start, end, calendar, calendarId,
-             location, notes, isAllDay, url, organizer, attendees
+             location, notes, isAllDay, url, organizer, attendees, recurrent
     }
 
     /// Custom encoder ensures `organizer` is emitted as JSON `null` when nil
@@ -66,6 +71,7 @@ struct CKEvent: Codable {
         try container.encode(url, forKey: .url)
         try container.encode(organizer, forKey: .organizer)       // emits null when nil
         try container.encode(attendees, forKey: .attendees)
+        try container.encode(recurrent, forKey: .recurrent)
     }
 }
 
@@ -85,6 +91,9 @@ struct CKSearchResult: Codable {
     // command shares the same JSON shape for events plus the `matchedOn` indicator.
     let organizer: ParticipantModel?
     let attendees: [ParticipantModel]
+    // Additive field: true if the event is a series or a detached occurrence.
+    // update/delete refuse such events (occurrences not supported yet).
+    let recurrent: Bool
 
     init(
         id: String,
@@ -99,7 +108,8 @@ struct CKSearchResult: Codable {
         url: String,
         matchedOn: String,
         organizer: ParticipantModel? = nil,
-        attendees: [ParticipantModel] = []
+        attendees: [ParticipantModel] = [],
+        recurrent: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -114,11 +124,12 @@ struct CKSearchResult: Codable {
         self.matchedOn = matchedOn
         self.organizer = organizer
         self.attendees = attendees
+        self.recurrent = recurrent
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, start, end, calendar, calendarId,
-             location, notes, isAllDay, url, matchedOn, organizer, attendees
+             location, notes, isAllDay, url, matchedOn, organizer, attendees, recurrent
     }
 
     /// Custom encoder forces explicit JSON null for nil `organizer`, matching
@@ -138,6 +149,7 @@ struct CKSearchResult: Codable {
         try container.encode(matchedOn, forKey: .matchedOn)
         try container.encode(organizer, forKey: .organizer)
         try container.encode(attendees, forKey: .attendees)
+        try container.encode(recurrent, forKey: .recurrent)
     }
 }
 

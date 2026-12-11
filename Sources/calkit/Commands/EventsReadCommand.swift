@@ -208,7 +208,8 @@ enum EventsReadCommand {
                     url: result.event.url,
                     matchedOn: result.matchedOn,
                     organizer: result.event.organizer,
-                    attendees: result.event.attendees
+                    attendees: result.event.attendees,
+                    recurrent: result.event.recurrent
                 )
             }
             print(JSONFormatter.format(jsonResults))

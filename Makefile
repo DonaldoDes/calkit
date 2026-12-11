@@ -1,4 +1,5 @@
 BINARY = calkit
+ENTITLEMENTS = Sources/calkit/calkit.entitlements
 SOURCES = $(shell find Sources -name '*.swift')
 TEST_FW = Tests/unit/TestFramework.swift
 
@@ -53,11 +54,10 @@ bundle: build
 # signatures let macOS mis-attribute TCC (Calendar/Reminders) grants to the
 # parent process instead of calkit -- see constitution.md Build section.
 # --deep signs the bundle and its embedded binary in one pass.
-sign: bundle
+sign: bundle $(ENTITLEMENTS)
 	@IDENTITY=$$(scripts/setup-codesign-cert.sh) || exit 1; \
 	echo "Signing $(APP_BUNDLE) with identity: $$IDENTITY"; \
-	codesign -s "$$IDENTITY" --force --options runtime --deep "$(APP_BUNDLE)" || \
-	codesign -s "$$IDENTITY" --force --deep "$(APP_BUNDLE)"
+	codesign -s "$$IDENTITY" --force --options runtime --entitlements "$(ENTITLEMENTS)" --deep "$(APP_BUNDLE)"
 
 # Forces LaunchServices to index calkit.app immediately (rather than
 # waiting for its periodic background scan). This is the step that makes
@@ -114,6 +114,7 @@ test-unit:
 		Sources/calkit/Output/*.swift \
 		Sources/calkit/Services/*.swift \
 		$(TEST_FW) \
+		Tests/unit/EventStoreDouble.swift \
 		Tests/unit/UpdateCommandTests.swift \
 		-o ./calkit-update-tests && ./calkit-update-tests
 	swiftc \
@@ -123,6 +124,7 @@ test-unit:
 		Sources/calkit/Output/*.swift \
 		Sources/calkit/Services/*.swift \
 		$(TEST_FW) \
+		Tests/unit/EventStoreDouble.swift \
 		Tests/unit/DeleteCommandTests.swift \
 		-o ./calkit-delete-tests && ./calkit-delete-tests
 	swiftc \

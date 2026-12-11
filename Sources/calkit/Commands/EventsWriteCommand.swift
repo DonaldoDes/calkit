@@ -103,14 +103,14 @@ enum EventsWriteCommand {
 
     // MARK: - Update
 
-    /// Handle `calkit events update <id> [--title <titre>] [--start <datetime>] [--end <datetime>] [--location <lieu>] [--notes <texte>] [--json]`
+    /// Handle `calkit events update <id> [--title <titre>] [--start <datetime>] [--end <datetime>] [--location <lieu>] [--notes <texte>] [--isolated-only] [--personal-only] [--json]`
     static func runUpdate(args: [String]) {
         // Help flag
         if args.isEmpty || args.contains("--help") || args.contains("-h") {
             print("""
                 calkit events update — Modifier un événement existant
 
-                Usage: calkit events update <id> [--title <titre>] [--start <datetime>] [--end <datetime>] [--location <lieu>] [--notes <texte>] [--json]
+                Usage: calkit events update <id> [--title <titre>] [--start <datetime>] [--end <datetime>] [--location <lieu>] [--notes <texte>] [--isolated-only] [--personal-only] [--json]
 
                 Arguments:
                   <id>          Identifiant de l'événement (obligatoire)
@@ -121,10 +121,18 @@ enum EventsWriteCommand {
                   --end         Nouvelle date/heure de fin (format YYYY-MM-DDTHH:MM:SS)
                   --location    Nouveau lieu
                   --notes       Nouvelles notes
+                  --isolated-only  Refuser un événement récurrent (série ou occurrence
+                                détachée) : code 5, rien n'est modifié
+                  --personal-only  Refuser un événement qui a des participants, ou
+                                dont l'organisateur n'est pas vous : code 5,
+                                rien n'est modifié
                   --json        Sortie au format JSON
                   --help, -h    Afficher cette aide
 
                 Au moins une option de modification est requise.
+                Sans --isolated-only, un événement récurrent est modifié comme avant.
+                Sans --personal-only, un événement avec participants est modifié comme avant.
+                Toute option inconnue est refusée (code 1), sans accès au calendrier.
 
                 Exemples:
                   calkit events update abc123 --title "Réunion modifiée"
@@ -137,81 +145,48 @@ enum EventsWriteCommand {
             exit(0)
         }
 
-        // Parse arguments
-        let parseResult = UpdateEventArgs.parse(args)
-        let parsed: UpdateEventArgs
-        switch parseResult {
-        case .success(let p):
-            parsed = p
-        case .failure(let err):
-            printError(err.message)
-            exit(1)
-        }
-
-        // Request calendar access
-        let granted = EventKitService.shared.requestAccessSync()
-        guard granted else {
-            printError("accès au calendrier refusé. Autorisez calkit dans Réglages Système > Confidentialité > Calendriers.")
-            exit(2)
-        }
-
-        // Parse dates if provided
-        var startDate: Date? = nil
-        var endDate: Date? = nil
-        if let startStr = parsed.startStr {
-            startDate = EventDateParser.parseDate(startStr)
-        }
-        if let endStr = parsed.endStr {
-            endDate = EventDateParser.parseDate(endStr)
-        }
-
-        // Update event
-        do {
-            let event = try EventKitService.shared.updateEvent(
-                id: parsed.id,
-                title: parsed.title,
-                start: startDate,
-                end: endDate,
-                location: parsed.location,
-                notes: parsed.notes
-            )
-
-            if parsed.useJSON {
+        // Parse (unknown option -> code 1, before any access request), access,
+        // lookup, optional --isolated-only guard, save: see EventWriteFlow.
+        let outcome = EventWriteFlow.update(
+            args: args,
+            requestAccess: { EventKitService.shared.requestAccessSync() },
+            store: { EventKitService.shared.store })
+        switch outcome {
+        case .ok(let event, let useJSON):
+            if useJSON {
                 print(JSONFormatter.format(event))
             } else {
                 print(TextFormatter.formatUpdatedEvent(event))
             }
             exit(0)
-        } catch let error as UpdateEventError {
-            switch error {
-            case .notFound(let id):
-                printError("événement '\(id)' introuvable.")
-                exit(3)
-            }
-        } catch {
-            printError("échec de la mise à jour : \(error.localizedDescription)")
-            exit(4)
+        case .failed(let code, let message):
+            printError(message)
+            exit(code)
         }
     }
 
     // MARK: - Delete
 
-    /// Handle `calkit events delete <id> [--span thisEvent|futureEvents] [--json]`
+    /// Handle `calkit events delete <id> [--span thisEvent|futureEvents] [--isolated-only] [--json]`
     static func runDelete(args: [String]) {
         // Help flag
         if args.isEmpty || args.contains("--help") || args.contains("-h") {
             print("""
                 calkit events delete — Supprimer un événement
 
-                Usage: calkit events delete <id> [--span thisEvent|futureEvents] [--json]
+                Usage: calkit events delete <id> [--span thisEvent|futureEvents] [--isolated-only] [--json]
 
                 Arguments:
                   <id>          Identifiant de l'événement (obligatoire)
 
                 Options:
                   --span        Portée de la suppression : thisEvent (défaut) ou futureEvents
+                  --isolated-only  Refuser un événement récurrent (série ou occurrence
+                                détachée) : code 5, rien n'est supprimé
                   --json        Sortie au format JSON
                   --help, -h    Afficher cette aide
+
+                Toute option inconnue est refusée (code 1), sans accès au calendrier.
 
                 Exemples:
                   calkit events delete abc123
@@ -224,45 +199,23 @@ enum EventsWriteCommand {
             exit(0)
         }
 
-        // Parse arguments
-        let parseResult = DeleteEventArgs.parse(args)
-        let parsed: DeleteEventArgs
-        switch parseResult {
-        case .success(let p):
-            parsed = p
-        case .failure(let err):
-            printError(err.message)
-            exit(1)
-        }
-
-        // Request calendar access
-        let granted = EventKitService.shared.requestAccessSync()
-        guard granted else {
-            printError("accès au calendrier refusé. Autorisez calkit dans Réglages Système > Confidentialité > Calendriers.")
-            exit(2)
-        }
-
-        // Map span string to EKSpan
-        let ekSpan: EKSpan = parsed.span == "futureEvents" ? .futureEvents : .thisEvent
-
-        // Delete event
-        do {
-            let result = try EventKitService.shared.deleteEvent(id: parsed.id, span: ekSpan)
-            if parsed.useJSON {
-                print(JSONFormatter.formatDeletedEvent(id: parsed.id, title: result.title, span: result.span))
+        // Parse (unknown option -> code 1, before any access request), access,
+        // lookup, optional --isolated-only guard, remove: see EventWriteFlow.
+        let outcome = EventWriteFlow.delete(
+            args: args,
+            requestAccess: { EventKitService.shared.requestAccessSync() },
+            store: { EventKitService.shared.store })
+        switch outcome {
+        case .ok(let result, let useJSON):
+            if useJSON {
+                print(JSONFormatter.formatDeletedEvent(id: result.id, title: result.title, span: result.span))
             } else {
-                print(TextFormatter.formatDeletedEvent(id: parsed.id, title: result.title, span: result.span))
+                print(TextFormatter.formatDeletedEvent(id: result.id, title: result.title, span: result.span))
             }
             exit(0)
-        } catch let error as DeleteEventError {
-            switch error {
-            case .notFound(let id):
-                printError("événement '\(id)' introuvable.")
-                exit(3)
-            }
-        } catch {
-            printError("échec de la suppression : \(error.localizedDescription)")
-            exit(4)
+        case .failed(let code, let message):
+            printError(message)
+            exit(code)
         }
     }
 }

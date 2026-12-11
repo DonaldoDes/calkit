@@ -11,11 +11,85 @@ enum CreateEventError: Error {
 /// Errors specific to event update.
 enum UpdateEventError: Error {
     case notFound(String)
+    /// Only with `--isolated-only`: the event is a series or a detached
+    /// occurrence. Refused before any change or save.
+    case recurringUnsupported(String)
+    /// Only with `--personal-only`: the event has attendees, or an organizer
+    /// who is not the current user. Refused before any change or save.
+    case notPersonal(String)
+
+    /// CLI exit code (constitution §5.3).
+    var exitCode: Int32 {
+        switch self {
+        case .notFound: return 3
+        case .recurringUnsupported: return 5
+        case .notPersonal: return 5
+        }
+    }
+}
+
+/// Strict guard for `events update --personal-only`: only an event with no
+/// attendees, whose organizer is absent or is the current user, may be
+/// modified. Without that option, update behaves as before.
+enum ParticipantGuard {
+    static func isPersonal(hasAttendees: Bool, organizerIsCurrentUser: Bool?) -> Bool {
+        guard !hasAttendees else { return false }
+        guard let isCurrent = organizerIsCurrentUser else { return true }
+        return isCurrent
+    }
+
+    static func notPersonalMessage(id: String) -> String {
+        return "l'événement '\(id)' a des participants ou un organisateur autre que vous, "
+            + "refusé avec --personal-only. Rien n'a été modifié."
+    }
 }
 
 /// Errors specific to event deletion.
 enum DeleteEventError: Error {
     case notFound(String)
+    /// Only with `--isolated-only`: the event is a series or a detached
+    /// occurrence. Refused before any removal.
+    case recurringUnsupported(String)
+
+    /// CLI exit code (constitution §5.3).
+    var exitCode: Int32 {
+        switch self {
+        case .notFound: return 3
+        case .recurringUnsupported: return 5
+        }
+    }
+}
+
+/// Strict guard for write operations requested with `--isolated-only`.
+/// Without that option, update and delete behave as before (series allowed,
+/// `delete --span futureEvents` included).
+enum RecurrenceGuard {
+    static func isRecurrent(hasRecurrenceRules: Bool, isDetached: Bool) -> Bool {
+        return hasRecurrenceRules || isDetached
+    }
+
+    static func unsupportedMessage(id: String) -> String {
+        return "l'événement '\(id)' est récurrent ou est une occurrence d'une série, "
+            + "refusé avec --isolated-only. Rien n'a été modifié."
+    }
+}
+
+/// Minimal store surface used by event update/delete. `EKEventStore`
+/// conforms below; unit tests inject a double that counts save/remove calls.
+protocol EventWriteStore {
+    func findEvent(id: String) -> EKEvent?
+    func save(_ event: EKEvent, span: EKSpan, commit: Bool) throws
+    func remove(_ event: EKEvent, span: EKSpan, commit: Bool) throws
+}
+
+extension EKEventStore: EventWriteStore {
+    /// Look up an event by the `id` exported by calkit (`calendarItemIdentifier`).
+    /// `calendarItemIdentifier` pairs with `calendarItem(withIdentifier:)`, not
+    /// with `event(withIdentifier:)` (which expects `eventIdentifier`).
+    /// Same lookup as ReminderService.
+    func findEvent(id: String) -> EKEvent? {
+        return calendarItem(withIdentifier: id) as? EKEvent
+    }
 }
 
 class EventKitService {
@@ -116,6 +190,19 @@ class EventKitService {
         return EventKitService.hexFromRGB(r: r, g: g, b: b)
     }
 
+    /// True if the event is a series or a detached occurrence of a series.
+    static func isRecurrent(_ event: EKEvent) -> Bool {
+        return RecurrenceGuard.isRecurrent(hasRecurrenceRules: event.hasRecurrenceRules,
+                                           isDetached: event.isDetached)
+    }
+
+    /// True if the event has no attendees and its organizer is absent or is the current user.
+    static func isPersonal(_ event: EKEvent) -> Bool {
+        let hasAttendees = event.hasAttendees || !(event.attendees ?? []).isEmpty
+        return ParticipantGuard.isPersonal(hasAttendees: hasAttendees,
+                                           organizerIsCurrentUser: event.organizer.map { $0.isCurrentUser })
+    }
+
     /// Fetch events in a date range, optionally filtered by calendar name.
     /// Maps EKEvent → CKEvent.
     func fetchEvents(from startDate: Date, to endDate: Date, calendarName: String?) -> [CKEvent] {
@@ -144,7 +231,8 @@ class EventKitService {
                 isAllDay: ev.isAllDay,
                 url: ev.url?.absoluteString ?? "",
                 organizer: ev.organizer.map { ParticipantModel.organizer(from: $0) },
-                attendees: (ev.attendees ?? []).map { ParticipantModel.attendee(from: $0) }
+                attendees: (ev.attendees ?? []).map { ParticipantModel.attendee(from: $0) },
+                recurrent: EventKitService.isRecurrent(ev)
             )
         }
     }
@@ -222,16 +310,34 @@ class EventKitService {
             isAllDay: event.isAllDay,
             url: event.url?.absoluteString ?? "",
             organizer: event.organizer.map { ParticipantModel.organizer(from: $0) },
-            attendees: (event.attendees ?? []).map { ParticipantModel.attendee(from: $0) }
+            attendees: (event.attendees ?? []).map { ParticipantModel.attendee(from: $0) },
+            recurrent: EventKitService.isRecurrent(event)
         )
     }
 
     /// Update an existing event. Only non-nil fields are modified.
     /// Throws UpdateEventError.notFound if the event ID is unknown.
+    /// With `isolatedOnly`, throws UpdateEventError.recurringUnsupported for a
+    /// series or a detached occurrence, before any change or save.
     func updateEvent(id: String, title: String?, start: Date?, end: Date?,
-                     location: String?, notes: String?) throws -> CKEvent {
-        guard let ekEvent = store.event(withIdentifier: id) else {
+                     location: String?, notes: String?,
+                     isolatedOnly: Bool = false, personalOnly: Bool = false) throws -> CKEvent {
+        return try EventKitService.updateEvent(in: store, id: id, title: title, start: start,
+                                               end: end, location: location, notes: notes,
+                                               isolatedOnly: isolatedOnly, personalOnly: personalOnly)
+    }
+
+    static func updateEvent(in store: EventWriteStore, id: String, title: String?,
+                            start: Date?, end: Date?, location: String?, notes: String?,
+                            isolatedOnly: Bool, personalOnly: Bool = false) throws -> CKEvent {
+        guard let ekEvent = store.findEvent(id: id) else {
             throw UpdateEventError.notFound(id)
+        }
+        if isolatedOnly && EventKitService.isRecurrent(ekEvent) {
+            throw UpdateEventError.recurringUnsupported(id)
+        }
+        if personalOnly && !EventKitService.isPersonal(ekEvent) {
+            throw UpdateEventError.notPersonal(id)
         }
 
         if let title = title {
@@ -264,16 +370,29 @@ class EventKitService {
             isAllDay: ekEvent.isAllDay,
             url: ekEvent.url?.absoluteString ?? "",
             organizer: ekEvent.organizer.map { ParticipantModel.organizer(from: $0) },
-            attendees: (ekEvent.attendees ?? []).map { ParticipantModel.attendee(from: $0) }
+            attendees: (ekEvent.attendees ?? []).map { ParticipantModel.attendee(from: $0) },
+            recurrent: EventKitService.isRecurrent(ekEvent)
         )
     }
 
     /// Delete an event by its identifier with the specified span.
     /// Returns the title of the deleted event and the span string used.
     /// Throws DeleteEventError.notFound if the event ID is unknown.
-    func deleteEvent(id: String, span: EKSpan) throws -> (title: String, span: String) {
-        guard let ekEvent = store.event(withIdentifier: id) else {
+    /// With `isolatedOnly`, throws DeleteEventError.recurringUnsupported for a
+    /// series or a detached occurrence, before any removal.
+    func deleteEvent(id: String, span: EKSpan,
+                     isolatedOnly: Bool = false) throws -> (title: String, span: String) {
+        return try EventKitService.deleteEvent(in: store, id: id, span: span,
+                                               isolatedOnly: isolatedOnly)
+    }
+
+    static func deleteEvent(in store: EventWriteStore, id: String, span: EKSpan,
+                            isolatedOnly: Bool) throws -> (title: String, span: String) {
+        guard let ekEvent = store.findEvent(id: id) else {
             throw DeleteEventError.notFound(id)
+        }
+        if isolatedOnly && EventKitService.isRecurrent(ekEvent) {
+            throw DeleteEventError.recurringUnsupported(id)
         }
 
         let title = ekEvent.title ?? ""
