@@ -4,6 +4,9 @@ func printError(_ message: String) {
     FileHandle.standardError.write(Data("calkit: error: \(message)\n".utf8))
 }
 
+// Lancement par le harnais (LaunchServices) : canal privé et échéance, avant toute action (CLI/ExitStatus.swift).
+Lancement.demarrer()
+
 let args = Array(CommandLine.arguments.dropFirst())
 
 // No arguments → show global help
